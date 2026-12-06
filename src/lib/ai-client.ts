@@ -368,7 +368,7 @@ export async function analyzeDocument(
   } else {
     userContent.push({
       type: "text",
-      text: `(Dateiformat ${mime ?? "unbekannt"}: Inhalt kann nicht gelesen werden, nur der Dateiname ist bekannt.)`,
+      text: `(Dateiformat ${mime ?? "unbekannt"}: Inhalt kann nicht automatisch gelesen werden, nur der Dateiname "${fileName}" ist bekannt. Hinweis: Bitte das Dokument als PDF oder Bild (JPG/PNG) hochladen, damit Inhalt, Felder und Fristen analysiert werden können.)`,
     });
   }
 

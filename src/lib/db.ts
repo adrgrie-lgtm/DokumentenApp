@@ -268,6 +268,20 @@ export async function saveAnalysis(
   return row;
 }
 
+/**
+ * Ersetzt die Pflichtfelder der neuesten Analyse (z. B. manuell eingetragene
+ * oder korrigierte Werte) und speichert das Ergebnis als neue Analyse-Version,
+ * sodass getLatestAnalysis die aktualisierten Werte liefert.
+ */
+export async function updateAnalysisFields(
+  documentId: string,
+  requiredFields: RequiredField[],
+): Promise<LocalAnalysis | null> {
+  const latest = await getLatestAnalysis(documentId);
+  if (!latest) return null;
+  return saveAnalysis({ ...latest, required_fields: requiredFields });
+}
+
 // ---- Chat ----
 
 export async function listChat(documentId: string): Promise<ChatMessage[]> {

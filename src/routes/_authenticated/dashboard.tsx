@@ -11,10 +11,12 @@ import {
   CheckCircle2,
   Clock,
   KeyRound,
+  Trash2,
 } from "lucide-react";
 import {
   listDocuments,
   saveDocumentWithFile,
+  deleteDocument,
   updateDocument,
   uid,
   type LocalDocument,
@@ -61,6 +63,23 @@ const ACCEPTED = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 const MAX_SIZE = 20 * 1024 * 1024;
+
+// Manche Systeme liefern für .pdf/.docx einen leeren file.type – daher
+// zusätzlich eine Zuordnung über die Dateiendung.
+const ACCEPTED_EXT: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function resolveMime(file: File): string {
+  if (file.type && ACCEPTED.includes(file.type)) return file.type;
+  const dot = file.name.lastIndexOf(".");
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
+  return ACCEPTED_EXT[ext] ?? file.type;
+}
 
 function StatusPill({ status }: { status: DocumentStatus }) {
   const map = {
@@ -146,7 +165,8 @@ function Dashboard() {
     async (files: FileList | File[]) => {
       const list = Array.from(files);
       for (const file of list) {
-        if (!ACCEPTED.includes(file.type)) {
+        const mime = resolveMime(file);
+        if (!ACCEPTED.includes(mime)) {
           toast.error(`${file.name}: nicht unterstütztes Format`);
           continue;
         }
@@ -164,7 +184,7 @@ function Dashboard() {
               id: docId,
               title: file.name.replace(/\.[^.]+$/, ""),
               file_name: file.name,
-              mime_type: file.type,
+              mime_type: mime,
               file_size: file.size,
               category: "sonstiges",
               status: "hochgeladen",
@@ -176,7 +196,7 @@ function Dashboard() {
           await queryClient.invalidateQueries({ queryKey: ["documents"] });
 
           // KI-Analyse im Hintergrund anstoßen (blockiert die UI nicht).
-          void runAnalysis(docId, bytes, file.type, file.name);
+          void runAnalysis(docId, bytes, mime, file.name);
         } catch (err) {
           toast.error(
             `${file.name}: ${err instanceof Error ? err.message : "Upload fehlgeschlagen"}`,
@@ -195,6 +215,23 @@ function Dashboard() {
   const toggleFavorite = async (doc: LocalDocument) => {
     await updateDocument(doc.id, { is_favorite: !doc.is_favorite });
     queryClient.invalidateQueries({ queryKey: ["documents"] });
+  };
+
+  const handleDelete = async (doc: LocalDocument) => {
+    if (
+      !window.confirm(
+        `„${doc.title}“ wirklich löschen? Datei, Analyse und Chat-Verlauf werden dauerhaft entfernt.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteDocument(doc.id);
+      await queryClient.invalidateQueries({ queryKey: ["documents"] });
+      toast.success("Dokument gelöscht");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Löschen fehlgeschlagen");
+    }
   };
 
   const filtered = useMemo(
@@ -358,6 +395,13 @@ function Dashboard() {
                   aria-label="Als Favorit markieren"
                 >
                   <Star className={cn("h-5 w-5", doc.is_favorite && "fill-warning text-warning")} />
+                </button>
+                <button
+                  onClick={() => handleDelete(doc)}
+                  className="absolute right-12 top-4 text-muted-foreground hover:text-destructive"
+                  aria-label="Dokument löschen"
+                >
+                  <Trash2 className="h-4 w-4" />
                 </button>
                 <Link
                   to="/documents/$documentId"

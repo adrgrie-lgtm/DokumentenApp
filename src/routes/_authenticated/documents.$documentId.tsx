@@ -17,6 +17,7 @@ import {
   Download,
   Printer,
   Eye,
+  KeyRound,
 } from "lucide-react";
 import {
   getDocument,
@@ -26,8 +27,10 @@ import {
   listChat,
   addChatMessage,
   saveAnalysis,
+  updateAnalysisFields,
   updateDocument,
   type LocalAnalysis,
+  type RequiredField,
 } from "@/lib/db";
 import { AiNotConfiguredError, analyzeDocument, askQuestion } from "@/lib/ai-client";
 import { generateFilledPdf } from "@/lib/pdf-local";
@@ -113,11 +116,38 @@ function DocumentDetail() {
     refetchInterval: (q) => (q.state.data?.status === "wird_analysiert" ? 3000 : false),
   });
 
+  // Bewusst immer aktiv: Bei Re-Analyse oder Fehler bleibt so die bisherige
+  // Analyse sichtbar (getLatestAnalysis liefert null, wenn es keine gibt).
   const { data: analysis } = useQuery({
     queryKey: ["analysis", documentId],
     queryFn: () => getLatestAnalysis(documentId),
-    enabled: doc?.status === "analysiert",
   });
+
+  // Manuell eingetragene Feldwerte (Override pro Feld-Index); wird bei neuer
+  // Analyse-Version zurückgesetzt, da die Werte dann in der Analyse selbst liegen.
+  const [fieldValues, setFieldValues] = useState<Record<number, string>>({});
+  const [savingFields, setSavingFields] = useState(false);
+  const analysisId = analysis?.id ?? null;
+  useEffect(() => {
+    setFieldValues({});
+  }, [analysisId]);
+
+  const persistFields = async (values: Record<number, string>) => {
+    if (!analysis) return;
+    const next: RequiredField[] = analysis.required_fields.map((f, i) => {
+      const v = (values[i] ?? f.value ?? "").trim();
+      return { ...f, value: v.length > 0 ? v : null, filled: v.length > 0 };
+    });
+    setSavingFields(true);
+    try {
+      await updateAnalysisFields(documentId, next);
+      await queryClient.invalidateQueries({ queryKey: ["analysis", documentId] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Feldwerte konnten nicht gespeichert werden");
+    } finally {
+      setSavingFields(false);
+    }
+  };
 
   const { data: messages = [] } = useQuery({
     queryKey: ["chat", documentId],
@@ -445,6 +475,20 @@ function DocumentDetail() {
             </div>
           )}
 
+          {doc.status === "hochgeladen" && (
+            <div className="flex items-start gap-3 rounded-xl border bg-card p-5 text-sm">
+              <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+              <span>
+                Dieses Dokument wurde noch nicht analysiert. Bitte hinterlegen Sie zuerst einen
+                KI-Schlüssel in den{" "}
+                <Link to="/einstellungen" className="font-medium text-primary hover:underline">
+                  Einstellungen
+                </Link>{" "}
+                und klicken Sie dann auf „Erneut analysieren“.
+              </span>
+            </div>
+          )}
+
           {analysis && (
             <>
               {analysis.summary && (
@@ -498,30 +542,45 @@ function DocumentDetail() {
                         </span>
                       </AccordionTrigger>
                       <AccordionContent>
+                        <p className="mb-3 text-xs text-muted-foreground">
+                          Werte direkt eintragen (wird lokal gespeichert und beim Ausfüllen des
+                          PDFs verwendet){savingFields ? " – speichern …" : ""}
+                        </p>
                         <ul className="space-y-3">
-                          {analysis.required_fields.map((f, i) => (
-                            <li key={i} className="rounded-lg bg-muted/50 p-3">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-medium">{f.name}</span>
-                                <Badge
-                                  className={cn(
-                                    f.filled
-                                      ? "bg-success/15 text-success"
-                                      : "bg-warning/20 text-warning-foreground",
-                                  )}
-                                >
-                                  {f.filled ? "ausgefüllt" : "offen"}
-                                </Badge>
-                              </div>
-                              <p className="mt-1 text-sm text-muted-foreground">{f.explanation}</p>
-                              {f.value && (
-                                <p className="mt-1 text-sm">
-                                  <span className="text-muted-foreground">Wert: </span>
-                                  {f.value}
+                          {analysis.required_fields.map((f, i) => {
+                            const value = fieldValues[i] ?? f.value ?? "";
+                            const filled = value.trim().length > 0;
+                            return (
+                              <li key={i} className="rounded-lg bg-muted/50 p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-medium">{f.name}</span>
+                                  <Badge
+                                    className={cn(
+                                      filled
+                                        ? "bg-success/15 text-success"
+                                        : "bg-warning/20 text-warning-foreground",
+                                    )}
+                                  >
+                                    {filled ? "ausgefüllt" : "offen"}
+                                  </Badge>
+                                </div>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {f.explanation}
                                 </p>
-                              )}
-                            </li>
-                          ))}
+                                <Input
+                                  className="mt-2 bg-background"
+                                  value={value}
+                                  placeholder="Wert eintragen …"
+                                  onChange={(e) =>
+                                    setFieldValues((v) => ({ ...v, [i]: e.target.value }))
+                                  }
+                                  onBlur={(e) =>
+                                    persistFields({ ...fieldValues, [i]: e.target.value })
+                                  }
+                                />
+                              </li>
+                            );
+                          })}
                         </ul>
                       </AccordionContent>
                     </AccordionItem>
