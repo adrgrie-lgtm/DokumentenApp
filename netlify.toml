@@ -1,0 +1,14 @@
+# Netlify-Deploy-Konfiguration fuer die DokumentenApp (TanStack Start + Nitro).
+# Site anlegen: app.netlify.com -> "Add new site" -> "Import an existing project"
+# -> GitHub -> adrgrie-lgtm/DokumentenApp auswaehlen. Diese Datei liefert die
+# Build-Einstellungen automatisch.
+
+[build]
+  command = "npm run build"
+  publish = ".netlify/function-1"
+
+[build.environment]
+  # Nitro baut mit diesem Preset automatisch eine Netlify-Serverless-Funktion
+  # fuer das Server-Rendering (SSR) von TanStack Start.
+  NITRO_PRESET = "netlify"
+  NODE_VERSION = "22"
