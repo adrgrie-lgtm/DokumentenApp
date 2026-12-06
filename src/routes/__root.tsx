@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "../lib/theme";
 import { Toaster } from "../components/ui/sonner";
+import { PasswordGate } from "../components/PasswordGate";
 
 function NotFoundComponent() {
   return (
@@ -131,8 +132,12 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        {/* Required: nested routes render here. */}
-        <Outlet />
+        {/* Komplette Seite hinter der lokalen Passwort-Abfrage:
+            jede Route (inkl. Startseite und 404) rendert erst nach dem Entsperren. */}
+        <PasswordGate>
+          {/* Required: nested routes render here. */}
+          <Outlet />
+        </PasswordGate>
         <Toaster richColors position="top-center" />
       </ThemeProvider>
     </QueryClientProvider>
