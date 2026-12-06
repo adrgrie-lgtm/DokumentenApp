@@ -149,25 +149,143 @@ export function masterDataText(m: MasterData | null): string {
     .join("\n");
 }
 
-// Extrahiert Text aus einem PDF (clientseitig via pdf.js), damit die Analyse
-// mit jedem OpenAI-kompatiblen Modell funktioniert – ganz ohne Datei-Upload.
-async function extractPdfText(bytes: ArrayBuffer): Promise<string> {
+// ---------------------------------------------------------------------------
+// PDF-Vorverarbeitung (clientseitig via pdf.js / pdf-lib)
+// ---------------------------------------------------------------------------
+
+/** PDF-Worker einmalig konfigurieren (idempotent). */
+async function loadPdfjs(): Promise<typeof import("pdfjs-dist")> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = (
     await import("pdfjs-dist/build/pdf.worker.min.mjs?url")
   ).default;
+  return pdfjs;
+}
+
+/**
+ * Extrahiert Text aus einem PDF – zeilengetreu statt als Wortbrei.
+ * pdf.js liefert einzelne Textfragmente mit Position (transform). Wir
+ * gruppieren sie nach Y-Koordinate zu Zeilen und sortieren innerhalb der
+ * Zeile nach X-Koordinate. So bleiben Label-Wert-Paare, Tabellen und
+ * Formularstrukturen erhalten und die KI kann Felder zuverlässig erkennen.
+ */
+async function extractPdfText(bytes: ArrayBuffer): Promise<string> {
+  const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
   const parts: string[] = [];
   const maxPages = Math.min(doc.numPages, 20);
+
   for (let n = 1; n <= maxPages; n++) {
     const page = await doc.getPage(n);
     const tc = await page.getTextContent();
-    const text = tc.items.map((it) => ("str" in it ? (it.str as string) : "")).join(" ");
-    parts.push(`--- Seite ${n} ---\n${text}`);
+
+    // Textfragmente mit Position einsammeln
+    interface Fragment {
+      str: string;
+      x: number;
+      y: number;
+    }
+    const fragments: Fragment[] = [];
+    for (const raw of tc.items as unknown[]) {
+      const item = raw as { str?: string; transform?: number[] };
+      if (typeof item.str !== "string" || !item.str.trim()) continue;
+      const tr = item.transform;
+      if (!tr || tr.length < 6) continue;
+      fragments.push({ str: item.str, x: tr[4], y: tr[5] });
+    }
+
+    // Nach Zeilen gruppieren: gleiche (nahezu gleiche) Y-Koordinate = eine Zeile.
+    // Toleranz 3 pt fängt leicht versetzte Fragmente ab (Hoch-/Tiefstellung
+    // oder unterschiedliche Schriftgrößen in einer Zeile).
+    interface Line {
+      y: number;
+      items: Fragment[];
+    }
+    const lines: Line[] = [];
+    for (const frag of fragments) {
+      const line = lines.find((l) => Math.abs(l.y - frag.y) <= 3);
+      if (line) {
+        line.items.push(frag);
+      } else {
+        lines.push({ y: frag.y, items: [frag] });
+      }
+    }
+
+    // Von oben nach unten sortieren, innerhalb der Zeile von links nach rechts
+    const pageText = lines
+      .sort((a, b) => b.y - a.y)
+      .map((line) =>
+        line.items
+          .sort((a, b) => a.x - b.x)
+          .map((f) => f.str)
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
+      .filter((l) => l.length > 0)
+      .join("\n");
+
+    parts.push(`--- Seite ${n} ---\n${pageText}`);
     if (parts.join("\n").length > 60000) break;
   }
   await doc.destroy().catch(() => undefined);
   return parts.join("\n").slice(0, 60000);
+}
+
+/**
+ * Rendert PDF-Seiten im Browser in PNG-Bilder (Vision).
+ * Wird für gescannte PDFs genutzt, aus denen sich kein Text extrahieren
+ * lässt: Die KI sieht die Seiten dann wie ein Mensch und erkennt auch
+ * handschriftliche oder eingescannte Formularfelder.
+ */
+async function renderPdfPagesAsImageUrls(
+  bytes: ArrayBuffer,
+  maxPages: number,
+  scale = 1.6,
+): Promise<string[]> {
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
+  const urls: string[] = [];
+  const n = Math.min(doc.numPages, maxPages);
+
+  for (let i = 1; i <= n; i++) {
+    const page = await doc.getPage(i);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) continue;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    urls.push(canvas.toDataURL("image/png"));
+    page.cleanup();
+  }
+  await doc.destroy().catch(() => undefined);
+  return urls;
+}
+
+/**
+ * Liest die AcroForm-Formularfelder des Original-PDFs (Name + Typ).
+ * Diese echten Feldnamen fließen in die Analyse ein, damit required_fields
+ * später automatisch ins Original-PDF gefüllt werden können – statt dass
+ * die KI Feldbezeichnungen aus dem Fließtext erraten muss.
+ */
+async function extractAcroFormFields(
+  bytes: ArrayBuffer,
+): Promise<{ name: string; type: string }[]> {
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const pdfDoc = await PDFDocument.load(bytes.slice(0), {
+      ignoreEncryption: true,
+    });
+    const form = pdfDoc.getForm();
+    return form.getFields().map((f) => ({
+      name: f.getName(),
+      type: f.constructor.name.replace("PDF", ""),
+    }));
+  } catch {
+    return [];
+  }
 }
 
 const ANALYSIS_SYSTEM = `Du bist ein Experte für deutsche Behördenformulare und Amtsdokumente.
@@ -183,7 +301,9 @@ Analysiere das beigefügte Dokument sorgfältig und antworte ausschließlich mit
   "missing_info": ["fehlende Angabe 1", "fehlende Angabe 2"],
   "field_explanations": [{ "field": "Feldname", "explanation": "einfache Erklärung" }]
 }
-Regeln: Antworte immer auf Deutsch und in leicht verständlicher Sprache. Wenn eine Information fehlt, verwende leere Listen bzw. null. Erfinde keine Daten.`;
+Regeln: Antworte immer auf Deutsch und in leicht verständlicher Sprache. Wenn eine Information fehlt, verwende leere Listen bzw. null. Erfinde keine Daten.
+Erfasse in required_fields ALLE Pflichtfelder des Formulars vollständig und strukturiert – auch unauffällige Felder in Tabellen, Kästchen und Fußnoten.
+Wenn eine Liste der AcroForm-Formularfelder des PDFs mitgeliefert wird, nutze für passende Einträge in required_fields genau diese Feldnamen, damit das Original-PDF automatisch ausgefüllt werden kann.`;
 
 export interface AnalysisResult {
   doc_type: string;
@@ -196,6 +316,9 @@ export interface AnalysisResult {
   missing_info: string[];
   field_explanations: { field: string; explanation: string }[];
 }
+
+/** Schwelle: darunter gilt ein PDF als (weitgehend) gescannt. */
+const SCAN_TEXT_SCHWELLE = 400;
 
 export async function analyzeDocument(
   fileBytes: ArrayBuffer,
@@ -217,10 +340,31 @@ export async function analyzeDocument(
     });
   } else if (mime === "application/pdf") {
     const text = await extractPdfText(fileBytes);
-    userContent.push({
-      type: "text",
-      text: `Extrahierter Dokumenttext:\n${text || "(kein Text extrahierbar)"}`,
-    });
+    const acroFields = await extractAcroFormFields(fileBytes);
+    const feldliste = acroFields.length
+      ? `\nAcroForm-Formularfelder dieses PDFs (Name (Typ)):\n${acroFields
+          .map((f) => `- ${f.name} (${f.type})`)
+          .join("\n")}`
+      : "";
+    const textlaenge = text.replace(/\s+/g, " ").trim().length;
+
+    if (textlaenge < SCAN_TEXT_SCHWELLE) {
+      // Gescanntes PDF: kaum Text -> Seiten als Bilder an die KI (Vision),
+      // sonst sähe die KI gar nichts und könnte keine Felder erkennen.
+      const imageUrls = await renderPdfPagesAsImageUrls(fileBytes, 8);
+      for (const url of imageUrls) {
+        userContent.push({ type: "image_url", image_url: { url } });
+      }
+      userContent.push({
+        type: "text",
+        text: `Dieses PDF enthält kaum extrahierbaren Text (vermutlich ein Scan). Die Seiten wurden daher als ${imageUrls.length} Bild(er) beigefügt. Lies die Formularfelder daraus ab.${feldliste}`,
+      });
+    } else {
+      userContent.push({
+        type: "text",
+        text: `Extrahierter Dokumenttext (zeilengetreu):\n${text || "(kein Text extrahierbar)"}${feldliste}`,
+      });
+    }
   } else {
     userContent.push({
       type: "text",

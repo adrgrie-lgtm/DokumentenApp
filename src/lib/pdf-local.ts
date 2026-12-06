@@ -367,6 +367,8 @@ export async function generateFilledPdf(args: {
           mapping = {};
         }
 
+        let gefuellteFelder = 0;
+
         for (const f of fields) {
           const value = mapping[f.getName()];
           if (value === undefined || value === null || value === "") continue;
@@ -374,26 +376,31 @@ export async function generateFilledPdf(args: {
             const type = f.constructor.name;
             if (type.includes("TextField")) {
               form.getTextField(f.getName()).setText(sanitize(String(value)));
+              gefuellteFelder += 1;
             } else if (type.includes("CheckBox")) {
               const truthy = /^(true|ja|yes|x|1|✓)$/i.test(String(value).trim());
               const cb = form.getCheckBox(f.getName());
               if (truthy) cb.check();
               else cb.uncheck();
+              gefuellteFelder += 1;
             } else if (type.includes("Dropdown")) {
               try {
                 form.getDropdown(f.getName()).select(sanitize(String(value)));
+                gefuellteFelder += 1;
               } catch {
                 /* Option nicht vorhanden */
               }
             } else if (type.includes("RadioGroup")) {
               try {
                 form.getRadioGroup(f.getName()).select(sanitize(String(value)));
+                gefuellteFelder += 1;
               } catch {
                 /* Option nicht vorhanden */
               }
             } else if (type.includes("OptionList")) {
               try {
                 form.getOptionList(f.getName()).select(sanitize(String(value)));
+                gefuellteFelder += 1;
               } catch {
                 /* Option nicht vorhanden */
               }
@@ -403,16 +410,25 @@ export async function generateFilledPdf(args: {
           }
         }
 
-        const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
-        form.updateFieldAppearances(helv);
-        form.flatten();
+        // Wurde mindestens ein Feld gefüllt, behalten wir das Original-Layout
+        // bei. Wurde nichts gefüllt (kein KI-Schlüssel, keine Zuordnung,
+        // Abwesenheit von Werten), würden wir sonst ein unverändertes,
+        // geflattetes Original zurückgeben – das sieht aus wie fehlgeschlagene
+        // Feld-Erkennung. In dem Fall fällt die App besser auf das
+        // zeilengenaue Ersatzblatt zurück, das die erkannten Felder sichtbar
+        // listet.
+        if (gefuellteFelder > 0) {
+          const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+          form.updateFieldAppearances(helv);
+          form.flatten();
 
-        const out = await pdfDoc.save();
-        return {
-          blob: new Blob([out as unknown as BlobPart], { type: "application/pdf" }),
-          fileName: buildFileName(args.title),
-          mode: "original",
-        };
+          const out = await pdfDoc.save();
+          return {
+            blob: new Blob([out as unknown as BlobPart], { type: "application/pdf" }),
+            fileName: buildFileName(args.title),
+            mode: "original",
+          };
+        }
       }
     } catch {
       // Fällt auf das leere Blatt mit Zeilenraster zurück
@@ -429,7 +445,7 @@ export async function generateFilledPdf(args: {
     felder = args.requiredFields;
   }
   const out = await leeresBlattZeilengenau({
-    titel: args.titel,
+    titel: args.title,
     docType: args.docType,
     felder,
   });
