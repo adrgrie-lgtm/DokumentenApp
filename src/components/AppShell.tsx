@@ -9,8 +9,10 @@ import {
   Moon,
   Sun,
   HardDrive,
+  Lock,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
+import { lock } from "@/lib/app-auth";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -119,6 +121,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label={theme === "dark" ? "Hellmodus" : "Dunkelmodus"}
             >
               {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                lock();
+                window.location.reload();
+              }}
+              aria-label="App sperren"
+              title="App sperren"
+            >
+              <Lock className="h-5 w-5" />
             </Button>
             <span className="hidden items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground sm:inline-flex">
               <HardDrive className="h-3.5 w-3.5" /> Lokal
