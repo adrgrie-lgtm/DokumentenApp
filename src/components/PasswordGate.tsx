@@ -154,7 +154,7 @@ export function PasswordGate({ children }: { children: ReactNode }) {
             </div>
             <Button type="submit" className="w-full" disabled={busy || !pw}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Entsperrt
+              Entsperren
             </Button>
           </form>
         )}
