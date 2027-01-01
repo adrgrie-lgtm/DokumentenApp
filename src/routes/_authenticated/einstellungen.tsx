@@ -142,9 +142,9 @@ function Einstellungen() {
         <h2 className="text-base font-semibold">KI-Zugang</h2>
         <p className="text-sm text-muted-foreground">
           Analyse, Chat und Formular-Ausfüllung nutzen einen OpenAI-kompatiblen Endpunkt. Der
-          Schlüssel bleibt nur in diesem Browser gespeichert. Beispiele: OpenAI (
-          <code>https://api.openai.com/v1</code>), Google Gemini OpenAI-kompatibel, oder ein lokales
-          Modell (z.&nbsp;B. Ollama mit OpenAI-Schnittstelle).
+          Schlüssel bleibt nur in diesem Browser gespeichert. Beispiele: Mistral (
+          <code>https://api.mistral.com/v1</code>), OpenAI, Google Gemini OpenAI-kompatibel, oder
+          ein lokales Modell (z.&nbsp;B. Ollama mit OpenAI-Schnittstelle).
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
@@ -153,7 +153,7 @@ function Einstellungen() {
               id="baseUrl"
               value={form.baseUrl}
               onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))}
-              placeholder="https://api.openai.com/v1"
+              placeholder="https://api.mistral.com/v1"
               inputMode="url"
             />
           </div>
@@ -174,7 +174,7 @@ function Einstellungen() {
               id="model"
               value={form.model}
               onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-              placeholder="gpt-4o-mini"
+              placeholder="mistral-5-flash"
             />
           </div>
         </div>
