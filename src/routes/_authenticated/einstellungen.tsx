@@ -10,6 +10,7 @@ import {
   Upload,
   Trash2,
   HardDrive,
+  Lock,
 } from "lucide-react";
 import {
   DEFAULT_AI_SETTINGS,
@@ -18,6 +19,7 @@ import {
   type AiSettings,
 } from "@/lib/ai-client";
 import { clearAllData, exportBackup, importBackup } from "@/lib/db";
+import { changePassword, hasPassword } from "@/lib/app-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,9 +42,15 @@ function Einstellungen() {
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [usage, setUsage] = useState<string | null>(null);
+  const [oldPw, setOldPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [newPwConfirm, setNewPwConfirm] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [hasPasswort, setHasPasswort] = useState(false);
 
   useEffect(() => {
     setForm(loadAiSettings());
+    setHasPasswort(hasPassword());
     if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
       navigator.storage
         .estimate()
@@ -66,6 +74,34 @@ function Einstellungen() {
       toast.error("Speichern fehlgeschlagen");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (pwSaving) return;
+    if (newPw.length < 4) {
+      toast.error("Das neue Passwort muss mindestens 4 Zeichen lang sein.");
+      return;
+    }
+    if (newPw !== newPwConfirm) {
+      toast.error("Die neuen Passwörter stimmen nicht überein.");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const ok = await changePassword(oldPw, newPw);
+      if (ok) {
+        toast.success("Passwort geändert");
+        setOldPw("");
+        setNewPw("");
+        setNewPwConfirm("");
+      } else {
+        toast.error("Das aktuelle Passwort ist falsch.");
+      }
+    } catch {
+      toast.error("Passwort konnte nicht geändert werden");
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -192,6 +228,73 @@ function Einstellungen() {
 
       <div className="space-y-4 rounded-xl border bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 text-base font-semibold">
+          <Lock className="h-4 w-4 text-primary" /> Passwort
+        </h2>
+        {hasPasswort ? (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleChangePassword();
+            }}
+          >
+            <p className="text-sm text-muted-foreground">
+              Ändert die lokale Passwort-Abfrage der App. Gilt nur in diesem Browser und
+              verschlüsselt keine Daten.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="old-pw">Aktuelles Passwort</Label>
+                <Input
+                  id="old-pw"
+                  type="password"
+                  value={oldPw}
+                  onChange={(e) => setOldPw(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-pw">Neues Passwort</Label>
+                <Input
+                  id="new-pw"
+                  type="password"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-pw-confirm">Neues Passwort wiederholen</Label>
+                <Input
+                  id="new-pw-confirm"
+                  type="password"
+                  value={newPwConfirm}
+                  onChange={(e) => setNewPwConfirm(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={pwSaving}>
+                {pwSaving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-2 h-4 w-4" />
+                )}
+                Passwort ändern
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Es wurde noch kein Passwort festgelegt. Beim nächsten Start der App wirst du
+            dazu aufgefordert.
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-4 rounded-xl border bg-card p-6 shadow-soft">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
           <Database className="h-4 w-4 text-primary" /> Lokale Daten
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -235,6 +338,10 @@ function Einstellungen() {
           <HardDrive className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Beim Löschen von Browserdaten (z.&nbsp;B. „Website-Daten löschen“) gehen auch diese Daten
           verloren – bitte regelmäßig eine Sicherung exportieren.
+        </p>
+        <p className="text-xs text-warning-foreground">
+          Hinweis: Die Sicherungsdatei enthält alle Dokumente und Stammdaten unverschlüsselt
+          im Klartext – bitte sicher aufbewahren und nicht weitergeben.
         </p>
       </div>
     </div>
