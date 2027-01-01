@@ -1,5 +1,5 @@
 // KI-Anbindung direkt im Browser: spricht einen frei konfigurierbaren
-// OpenAI-kompatiblen Endpunkt an (z. B. OpenAI, Gemini, lokales Modell).
+// OpenAI-kompatiblen Endpunkt an (z. B. Mistral, OpenAI, Gemini, lokales Modell).
 // Der Schlüssel liegt nur lokal (localStorage) und wird nie an einen
 // eigenen Server oder an Supabase/Lovable übertragen.
 
@@ -15,9 +15,9 @@ export interface AiSettings {
 const SETTINGS_KEY = "oneclick:ai-settings";
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
-  baseUrl: "https://api.openai.com/v1",
+  baseUrl: "https://api.mistral.com/v1",
   apiKey: "",
-  model: "gpt-4o-mini",
+  model: "mistral-5-flash",
 };
 
 export function loadAiSettings(): AiSettings {
