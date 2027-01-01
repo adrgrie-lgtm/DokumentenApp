@@ -130,7 +130,10 @@ function Thumbnail({
         const pdfPage = await pdf.getPage(pageNumber);
         if (cancelled || !canvasRef.current) return;
         const base = pdfPage.getViewport({ scale: 1 });
-        const scale = THUMB_WIDTH / base.width;
+        // Auf hochaufloesenden Screens in dpr-facher Aufloesung rendern,
+        // per CSS wieder auf 96 px runterskalieren -> scharfe Miniaturen.
+        const thumbDpr = Math.min(window.devicePixelRatio || 1, 2);
+        const scale = (THUMB_WIDTH * thumbDpr) / base.width;
         const viewport = pdfPage.getViewport({ scale });
         const canvas = canvasRef.current;
         const ctx = canvas.getContext("2d")!;
@@ -299,16 +302,20 @@ export function PdfViewer({
         const pdfPage = await pdf.getPage(page);
         if (cancelled) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = pdfPage.getViewport({ scale });
+        // CSS-Viewport (ungerundet) und Gerätepixel-Viewport getrennt berechnen:
+        // keine Rundungsdifferenz mehr zwischen Canvas-Puffern und Anzeige.
+        // canvas.width setzt den Kontext-Transform zurueck, pdf.js rendert
+        // direkt in Geraetepixel-Aufloesung - setTransform entfaellt.
+        const cssViewport = pdfPage.getViewport({ scale });
+        const renderViewport = pdfPage.getViewport({ scale: scale * dpr });
         const canvas = canvasRef.current!;
         const ctx = canvas.getContext("2d")!;
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvas.width = Math.floor(renderViewport.width);
+        canvas.height = Math.floor(renderViewport.height);
+        canvas.style.width = `${cssViewport.width}px`;
+        canvas.style.height = `${cssViewport.height}px`;
         renderTaskRef.current?.cancel?.();
-        const task = pdfPage.render({ canvasContext: ctx, viewport });
+        const task = pdfPage.render({ canvasContext: ctx, viewport: renderViewport });
         renderTaskRef.current = task;
         await task.promise;
       } catch (e) {
