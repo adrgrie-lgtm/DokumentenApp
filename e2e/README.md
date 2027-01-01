@@ -8,6 +8,7 @@ Playwright-Suite, die die Kernpfade der App im echten Browser prüft:
 | `dashboard.spec.ts`   | Uploadzone, Suche/Filter, Navigation zu den Stammdaten          |
 | `upload.spec.ts`      | Formatvalidierung und echter PDF-Upload inkl. Statusanzeige     |
 | `pdf-preview.spec.ts` | Ausgefülltes PDF: Rendering, Seitenwahl, Zoom, Download         |
+| `gate.spec.ts`       | Passwort-Gate: Setup, Entsperren, Sperren                      |
 
 Die App ist lokal-first (IndexedDB) und kennt keine Anmeldung – alle Tests
 laufen ohne Login und ohne Secrets.
@@ -22,6 +23,15 @@ bunx playwright test --project=authenticated   # nur App-Bereich
 
 Die App muss unter `http://localhost:8080` laufen (`bun run dev`).
 Eine andere Adresse lässt sich per `E2E_BASE_URL` setzen.
+
+## Passwort-Gate in Tests
+
+Seit dem 06.12.2026 liegt die komplette App hinter der lokalen Passwort-Abfrage
+(`PasswordGate`). Der Gate-Zustand sitzt in `sessionStorage`, das Playwright
+`storageState` nicht vorbefüllen kann. `e2e/fixtures.ts` setzt daher per
+`addInitScript` den Entsperrt-Marker, bevor die App lädt – alle Tests laufen
+entsperrt. Die Gate-Tests selbst (`gate.spec.ts`) hängen `?e2e-gate` an die
+URL und umgehen den Bypass damit.
 
 ## CI (GitHub Actions)
 

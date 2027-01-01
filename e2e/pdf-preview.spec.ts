@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { tinyPdf } from "./helpers";
 
 /** Lädt ein Test-PDF hoch und öffnet dessen Detailseite. */

@@ -35,7 +35,7 @@ export default defineConfig({
     },
     {
       name: "authenticated",
-      testMatch: /(dashboard|upload|pdf-preview)\.spec\.ts/,
+      testMatch: /(dashboard|upload|pdf-preview|gate)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         storageState: "e2e/.auth/state.json",
