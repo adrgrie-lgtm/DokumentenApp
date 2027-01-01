@@ -23,15 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
+          bun-version: latest
 
       - name: Abhaengigkeiten installieren
-        run: npm install --no-audit --no-fund
+        # bun.lock ist eingecheckt: exakt gepinnte Versionen, konsistent zur E2E-CI
+        run: bun install --frozen-lockfile
 
       - name: Statischen SPA-Build erstellen
-        run: npm run build
+        run: bun run build
         env:
           SPA_BUILD: "1"
           NITRO_PRESET: "static"
