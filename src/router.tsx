@@ -5,8 +5,13 @@ import { routeTree } from "./routeTree.gen";
 export const getRouter = () => {
   const queryClient = new QueryClient();
 
+  // Base-Pfad aus Vite (BASE_URL): "/" im Normalfall, "/DokumentenApp/"
+  // beim statischen GitHub-Pages-Build. Ohne trailing Slash fuer den Router.
+  const basepath = (import.meta.env.BASE_URL ?? "/").replace(/\/+$/, "") || "/";
+
   const router = createRouter({
     routeTree,
+    basepath,
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,

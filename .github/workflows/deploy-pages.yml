@@ -1,0 +1,80 @@
+# Deploy der DokumentenApp als statische SPA auf GitHub Pages.
+# Ausloeser: jeder Merge/Push auf main (und manuell).
+# Voraussetzung (einmalig): Repo-Settings -> Pages -> Source "GitHub Actions".
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Abhaengigkeiten installieren
+        run: npm install --no-audit --no-fund
+
+      - name: Statischen SPA-Build erstellen
+        run: npm run build
+        env:
+          SPA_BUILD: "1"
+          NITRO_PRESET: "static"
+
+      - name: Ausgabeverzeichnis ermitteln
+        id: outdir
+        run: |
+          if [ -d .output/public ]; then
+            echo "dir=.output/public" >> "$GITHUB_OUTPUT"
+          elif [ -d dist ]; then
+            echo "dir=dist" >> "$GITHUB_OUTPUT"
+          else
+            echo "Kein Build-Ausgabeverzeichnis gefunden" >&2
+            exit 1
+          fi
+
+      - name: SPA-Fallbacks fuer GitHub Pages
+        run: |
+          OUT="${{ steps.outdir.outputs.dir }}"
+          # GitHub Pages kennt keine Rewrite-Regeln: Deep-Links (z.B. /dashboard)
+          # bekommen die SPA-Shell als 404.html; index.html faellt auf die Shell zurueck.
+          if [ -f "$OUT/_shell.html" ]; then
+            cp "$OUT/_shell.html" "$OUT/404.html"
+            [ -f "$OUT/index.html" ] || cp "$OUT/_shell.html" "$OUT/index.html"
+          elif [ -f "$OUT/index.html" ]; then
+            cp "$OUT/index.html" "$OUT/404.html"
+          else
+            echo "Weder _shell.html noch index.html gefunden" >&2
+            exit 1
+          fi
+          ls -la "$OUT"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.outdir.outputs.dir }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Auf GitHub Pages veroeffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4

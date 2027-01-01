@@ -263,8 +263,9 @@ export function PdfViewer({
         const doc = await pdfjs.getDocument({
           url,
           // Ohne die Standard-Schriftdaten rendert pdf.js Helvetica & Co. leer.
-          standardFontDataUrl: "/pdfjs/standard_fonts/",
-          cMapUrl: "/pdfjs/cmaps/",
+          // BASE_URL: "/" im Normalfall, "/DokumentenApp/" beim GitHub-Pages-Build
+          standardFontDataUrl: `${import.meta.env.BASE_URL}pdfjs/standard_fonts/`,
+          cMapUrl: `${import.meta.env.BASE_URL}pdfjs/cmaps/`,
           cMapPacked: true,
         }).promise;
         if (cancelled) return;
