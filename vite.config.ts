@@ -29,14 +29,20 @@ export default defineConfig({
     tanstackStart({
       // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
       server: { entry: "server" },
-      // Bewusst KEIN spa-Modus: nitro + spa ist seit TanStack Start v1.138
-      // mit dem Nitro-Vite-Plugin inkompatibel (TanStack/router#5967).
-      // Der statische Build laeuft stattdessen ueber den Nitro-Static-Preset
-      // beim nitro()-Plugin weiter unten.
+      // Statischer Build: TanStack-eigenes Prerendering mit Link-Crawl.
+      // Bewaehrtes GitHub-Pages-Rezept des Lovable-Templates: OHNE Nitro
+      // bauen, prerender nach dist/client (das Nitro-Vite-Plugin crasht
+      // hier mit Vite 8: "rolldownOptions.input should not be an html file
+      // when building for SSR").
+      ...(STATIC_BUILD
+        ? { prerender: { enabled: true, crawlLinks: true } }
+        : {}),
     }),
     viteTsConfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
     viteReact(),
-    ...(STATIC_BUILD ? [nitro({ preset: "static" })] : [nitro()]),
+    // Nitro nur im normalen SSR-Build (Netlify); der statische
+    // GitHub-Pages-Build laeuft komplett ohne Nitro.
+    ...(STATIC_BUILD ? [] : [nitro()]),
   ],
 });
