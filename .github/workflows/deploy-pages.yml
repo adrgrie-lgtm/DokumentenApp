@@ -39,7 +39,9 @@ jobs:
       - name: Ausgabeverzeichnis ermitteln
         id: outdir
         run: |
-          if [ -d .output/public ]; then
+          if [ -d dist/client ]; then
+            echo "dir=dist/client" >> "$GITHUB_OUTPUT"
+          elif [ -d .output/public ]; then
             echo "dir=.output/public" >> "$GITHUB_OUTPUT"
           elif [ -d dist ]; then
             echo "dir=dist" >> "$GITHUB_OUTPUT"
