@@ -18,10 +18,15 @@ export default defineConfig({
     port: 8080,
     strictPort: true,
   },
+  // GitHub Pages liegt unter /DokumentenApp/: Base-Pfad und SPA-Modus
+  // (kein SSR) nur im statischen Build (SPA_BUILD=1, gesetzt im
+  // deploy-pages-Workflow). Der Netlify-SSR-Build bleibt unveraendert.
+  base: process.env.SPA_BUILD === "1" ? "/DokumentenApp/" : "/",
   plugins: [
     tanstackStart({
       // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
       server: { entry: "server" },
+      ...(process.env.SPA_BUILD === "1" ? { spa: { enabled: true } } : {}),
     }),
     viteTsConfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
